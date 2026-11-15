@@ -1,0 +1,18 @@
+# Only source and build inputs enter the Docker context.
+**
+!Dockerfile
+!LICENSE
+!client/
+!client/*.json
+!client/*.js
+!client/*.ts
+!client/.browserslistrc
+!client/LICENSE
+!client/src/
+!client/src/**
+!server/
+!server/*.go
+!server/go.mod
+!server/go.sum
+client/node_modules
+client/.angular

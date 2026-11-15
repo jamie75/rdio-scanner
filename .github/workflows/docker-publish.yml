@@ -1,0 +1,111 @@
+name: Build and publish Safari hotfix
+
+on:
+  push:
+    branches: [fix/call-upload-unit-labels]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-safari-hotfix
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/jamie75/rdio-scanner:safari-hotfix-20261115
+
+jobs:
+  publish:
+    if: github.repository == 'jamie75/rdio-scanner' && github.ref == 'refs/heads/fix/call-upload-unit-labels'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Set source timestamp
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Build and test Linux amd64 image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: rdio-scanner:smoke
+          build-args: SOURCE_DATE_EPOCH=${{ env.SOURCE_DATE_EPOCH }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: false
+      - name: Smoke test runtime and embedded webapp
+        shell: bash
+        run: |
+          set -euo pipefail
+          container=$(docker run -d -p 127.0.0.1::3000 rdio-scanner:smoke)
+          trap 'docker logs "$container"; docker rm -fv "$container"' EXIT
+          test "$(docker image inspect rdio-scanner:smoke --format '{{.Os}}/{{.Architecture}}')" = linux/amd64
+          docker exec "$container" sh -ec '
+            ffmpeg -v error -f lavfi -i anullsrc=r=8000:cl=mono -t 0.1 -c:a libmp3lame /tmp/smoke.mp3
+            test -s /tmp/smoke.mp3
+            test -s /etc/mime.types
+            test -f /usr/share/zoneinfo/America/New_York
+            test -s /etc/ssl/certs/ca-certificates.crt
+          '
+          SMOKE_PORT=$(docker port "$container" 3000/tcp | cut -d: -f2)
+          export SMOKE_PORT
+          python3 - <<'PY'
+          import hashlib, json, os, re, time, urllib.request
+          base = 'http://127.0.0.1:' + os.environ['SMOKE_PORT']
+          for attempt in range(60):
+              try:
+                  with urllib.request.urlopen(base + '/', timeout=2) as r:
+                      html = r.read().decode()
+                  break
+              except OSError:
+                  time.sleep(1)
+          else:
+              raise SystemExit('Server did not become ready')
+          with urllib.request.urlopen(base + '/admin', timeout=5) as r:
+              assert r.status == 200 and r.read().decode() == html
+          assets = re.findall(r'(?:src|href)="([^"\s]+\.(?:js|css))"', html)
+          assert assets, 'No embedded JS/CSS references found'
+          for asset in assets:
+              with urllib.request.urlopen(base + '/' + asset.removeprefix('./'), timeout=5) as r:
+                  body = r.read()
+                  assert r.status == 200 and body and not body.lstrip().startswith(b'<!DOCTYPE')
+          with urllib.request.urlopen(base + '/ngsw.json', timeout=5) as r:
+              manifest = json.load(r)
+          assert manifest['timestamp'] == int(os.environ['SOURCE_DATE_EPOCH']) * 1000
+          for asset, expected in manifest['hashTable'].items():
+              with urllib.request.urlopen(base + '/' + asset.removeprefix('./'), timeout=5) as r:
+                  assert hashlib.sha1(r.read()).hexdigest() == expected, asset
+          print(f"Embedded index, /admin, and {len(manifest['hashTable'])} asset checksums passed")
+          PY
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish tested image
+        id: publish
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.IMAGE }}
+          build-args: SOURCE_DATE_EPOCH=${{ env.SOURCE_DATE_EPOCH }}
+          cache-from: type=gha
+          provenance: false
+          labels: |
+            org.opencontainers.image.source=https://github.com/jamie75/rdio-scanner
+            org.opencontainers.image.revision=${{ github.sha }}
+      - name: Record published digest
+        env:
+          DIGEST: ${{ steps.publish.outputs.digest }}
+        run: echo "Published $IMAGE at $DIGEST" >> "$GITHUB_STEP_SUMMARY"
