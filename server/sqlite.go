@@ -151,6 +151,7 @@ var SqliteSchema = []string{
     "callId" integer NOT NULL,
     "offset" real NOT NULL,
     "unitRef" integer NOT NULL,
+    "otaAlias" varchar(200) NOT NULL DEFAULT '',
     FOREIGN KEY ("callId") REFERENCES "calls" ("callId") ON DELETE CASCADE ON UPDATE CASCADE
   );`,
 

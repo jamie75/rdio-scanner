@@ -606,20 +606,17 @@ export class RdioScannerMainComponent implements OnDestroy, OnInit {
                 this.callTalkgroupId = isAfs ? this.formatAfs(this.call.talkgroup) : this.call.talkgroup.toString();
 
                 if (typeof source.src === 'number') {
-                    if (Array.isArray(this.call.systemData?.units)) {
-                        this.callUnit = this.call.systemData?.units?.find((u) => {
-                            if (typeof u.unitFrom === 'number' && typeof u.unitTo === 'number')
-                                if (u.unitFrom <= (source.src as number) && u.unitTo >= (source.src as number))
-                                    return true;
-
-                            return u.id === source.src;
-                        })?.label ?? `${source.src}`;
-
-                        console.log('here', this.callUnit);
-
-                    } else {
-                        this.callUnit = `${source.src}`;
-                    }
+                    const configured = this.call.systemData?.units?.find((u) => {
+                        if (typeof u.unitFrom === 'number' && typeof u.unitTo === 'number')
+                            if (u.unitFrom <= (source.src as number) && u.unitTo >= (source.src as number))
+                                return true;
+                        return u.id === source.src;
+                    })?.label?.trim();
+                    this.callUnit = configured && configured !== `${source.src}`
+                        ? configured
+                        : source.otaAlias?.trim()
+                            ? `${source.otaAlias} [OTA] · UID ${source.src}`
+                            : `${source.src}`;
                 }
 
             } else {

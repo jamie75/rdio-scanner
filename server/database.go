@@ -163,6 +163,10 @@ func (db *Database) migrate() error {
 		return formatError(err, "")
 	}
 
+	if err := migrateCallOtaAlias(db); err != nil {
+		return formatError(err, "")
+	}
+
 	if err := migrateAccesses(db); err != nil {
 		return formatError(err, "")
 	}

@@ -393,6 +393,11 @@ func ParseMultipartContent(call *Call, p *multipart.Part, b []byte) {
 							appendUnitMetadata(call, unit.UnitRef, s)
 						}
 					}
+					if unit.UnitRef > 0 {
+						if fields, ok := f.(map[string]any); ok {
+							unit.OtaAlias = otaAliasForUnit(fields, "src")
+						}
+					}
 					call.Units = append(call.Units, unit)
 				}
 			}
@@ -473,6 +478,11 @@ func ParseMultipartContent(call *Call, p *multipart.Part, b []byte) {
 							if v >= 0 {
 								unit.Offset = float32(v)
 							}
+						}
+					}
+					if unit.UnitRef > 0 {
+						if fields, ok := f.(map[string]any); ok {
+							unit.OtaAlias = otaAliasForUnit(fields, "id")
 						}
 					}
 					call.Units = append(call.Units, unit)

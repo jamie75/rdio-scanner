@@ -61,10 +61,11 @@ type CallMeta struct {
 }
 
 type CallUnit struct {
-	Id      uint64
-	CallId  uint64
-	Offset  float32
-	UnitRef uint
+	OtaAlias string `json:"otaAlias,omitempty"`
+	Id       uint64
+	CallId   uint64
+	Offset   float32
+	UnitRef  uint
 }
 
 type Call struct {
@@ -180,10 +181,11 @@ func (call *Call) MarshalJSON() ([]byte, error) {
 	if len(call.Units) > 0 {
 		sources := []map[string]any{}
 		for _, unit := range call.Units {
-			sources = append(sources, map[string]any{
-				"pos": unit.Offset,
-				"src": unit.UnitRef,
-			})
+			source := map[string]any{"pos": unit.Offset, "src": unit.UnitRef}
+			if alias := validOtaAlias(unit.OtaAlias); unit.UnitRef > 0 && alias != "" {
+				source["otaAlias"] = alias
+			}
+			sources = append(sources, source)
 		}
 		callMap["sources"] = sources
 	}
@@ -314,7 +316,7 @@ func (calls *Calls) GetCall(id uint64) (*Call, error) {
 		return nil, formatError(err, query)
 	}
 
-	query = fmt.Sprintf(`SELECT "offset", "unitRef" FROM "callUnits" WHERE "callId" = %d`, id)
+	query = fmt.Sprintf(`SELECT "offset", "unitRef", "otaAlias" FROM "callUnits" WHERE "callId" = %d ORDER BY "offset", "callUnitId"`, id)
 	if rows, err = tx.Query(query); err != nil {
 		tx.Rollback()
 		return nil, formatError(err, query)
@@ -323,7 +325,7 @@ func (calls *Calls) GetCall(id uint64) (*Call, error) {
 	for rows.Next() {
 		u := CallUnit{}
 
-		if err = rows.Scan(&u.Offset, &u.UnitRef); err != nil {
+		if err = rows.Scan(&u.Offset, &u.UnitRef, &u.OtaAlias); err != nil {
 			break
 		}
 
@@ -598,8 +600,15 @@ func (calls *Calls) WriteCall(call *Call, db *Database) (uint64, error) {
 	}
 
 	for _, unit := range call.Units {
-		query = fmt.Sprintf(`INSERT INTO "callUnits" ("callId", "offset", "unitRef") VALUES (%d, %f, %d)`, call.Id, unit.Offset, unit.UnitRef)
-		if _, err = tx.Exec(query); err != nil {
+		alias := validOtaAlias(unit.OtaAlias)
+		if unit.UnitRef == 0 {
+			alias = ""
+		}
+		query = `INSERT INTO "callUnits" ("callId", "offset", "unitRef", "otaAlias") VALUES (?, ?, ?, ?)`
+		if db.Config.DbType == DbTypePostgresql {
+			query = `INSERT INTO "callUnits" ("callId", "offset", "unitRef", "otaAlias") VALUES ($1, $2, $3, $4)`
+		}
+		if _, err = tx.Exec(query, call.Id, unit.Offset, unit.UnitRef, alias); err != nil {
 			tx.Rollback()
 			return 0, formatError(err, query)
 		}

@@ -71,6 +71,7 @@ export interface RdioScannerCallFrequency {
 }
 
 export interface RdioScannerCallSource {
+    otaAlias?: string;
     pos?: number;
     src?: number;
 }

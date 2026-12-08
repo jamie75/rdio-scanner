@@ -151,6 +151,7 @@ var PostgresqlSchema = []string{
     "callId" bigint NOT NULL,
     "offset" float NOT NULL,
     "unitRef" integer NOT NULL,
+    "otaAlias" varchar(200) NOT NULL DEFAULT '',
     CONSTRAINT "callUnits_callId" FOREIGN KEY ("callId") REFERENCES "calls" ("callId") ON DELETE CASCADE ON UPDATE CASCADE
   );`,
 
