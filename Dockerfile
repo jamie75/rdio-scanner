@@ -24,7 +24,8 @@ ARG TARGETARCH
 RUN test "$TARGETOS/$TARGETARCH" = linux/amd64 && \
     go test -mod=readonly ./... && \
     GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -trimpath -buildvcs=false \
-      -ldflags="-s -w -buildid=" -o /out/rdio-scanner .
+      -ldflags="-s -w -buildid=" -o /out/rdio-scanner . && \
+    GOOS=$TARGETOS GOARCH=$TARGETARCH go test -mod=readonly -c -o /out/rdio-scanner.test .
 
 FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 AS runtime
 # Direct package versions are pinned; Alpine's transitive package repository can evolve.
@@ -33,6 +34,10 @@ RUN apk add --no-cache ca-certificates=20261020-r0 ffmpeg=8.0.1-r1 \
 WORKDIR /app
 ENV DOCKER=1
 COPY --from=build /out/rdio-scanner ./rdio-scanner
+# Run the compiled tests on the target CPU with the actual runtime ffmpeg.
+# The test binary is mounted for this layer only and is absent from the image.
+RUN --mount=type=bind,from=build,source=/out/rdio-scanner.test,target=/tmp/rdio-scanner.test \
+    RDIO_REQUIRE_FFMPEG=1 /tmp/rdio-scanner.test -test.v
 COPY LICENSE /usr/share/licenses/rdio-scanner/LICENSE
 VOLUME ["/app/data"]
 EXPOSE 3000

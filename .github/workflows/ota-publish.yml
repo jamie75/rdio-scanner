@@ -1,0 +1,94 @@
+name: Build and publish OTA text tags
+
+on:
+  push:
+    branches: [feature/ota-text-tags]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-ota-text-tags-20261208
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/jamie75/rdio-scanner:ota-text-tags-20261208
+  PREVIOUS_IMAGE: ghcr.io/jamie75/rdio-scanner@sha256:2261add36842f2c30549f66f7d7c48597efde83daff3e0f35a845354ed1743d8
+
+jobs:
+  publish:
+    if: github.repository == 'jamie75/rdio-scanner' && github.ref == 'refs/heads/feature/ota-text-tags'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Set source timestamp
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Preserve existing release tags
+        shell: bash
+        run: |
+          set -euo pipefail
+          if docker buildx imagetools inspect "$IMAGE" > /tmp/ota-tag.out 2>/tmp/ota-tag.err; then
+            echo "Refusing to overwrite existing release tag $IMAGE"
+            exit 1
+          elif ! grep -qi 'not found' /tmp/ota-tag.err; then
+            cat /tmp/ota-tag.err
+            exit 1
+          fi
+          previous_digest=$(docker buildx imagetools inspect ghcr.io/jamie75/rdio-scanner:safari-hotfix-20261115 --format '{{.Manifest.Digest}}')
+          test "$previous_digest" = "${PREVIOUS_IMAGE##*@}"
+      - name: Build fresh assets and tested Linux AMD64 image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: rdio-scanner:ota-smoke
+          build-args: SOURCE_DATE_EPOCH=${{ env.SOURCE_DATE_EPOCH }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: false
+          labels: |
+            org.opencontainers.image.source=https://github.com/jamie75/rdio-scanner
+            org.opencontainers.image.revision=${{ github.sha }}
+      - name: Verify assets, live and replay OTA, legacy upgrade, audio and rollback
+        run: |
+          python3 ops/verify-ota-image.py rdio-scanner:ota-smoke \
+            --previous-image "$PREVIOUS_IMAGE" \
+            --source-epoch "$SOURCE_DATE_EPOCH" --revision "$GITHUB_SHA"
+      - name: Publish the tested image under the new tag only
+        id: publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker tag rdio-scanner:ota-smoke "$IMAGE"
+          docker push "$IMAGE"
+          digest=$(docker buildx imagetools inspect "$IMAGE" --format '{{.Manifest.Digest}}')
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Published $IMAGE at $digest from $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify the published digest, architecture, revision and behavior
+        env:
+          DIGEST: ${{ steps.publish.outputs.digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          published="${IMAGE%:*}@$DIGEST"
+          docker pull --platform linux/amd64 "$published"
+          python3 ops/verify-ota-image.py "$published" \
+            --previous-image "$PREVIOUS_IMAGE" \
+            --source-epoch "$SOURCE_DATE_EPOCH" --revision "$GITHUB_SHA"
+          previous_digest=$(docker buildx imagetools inspect ghcr.io/jamie75/rdio-scanner:safari-hotfix-20261115 --format '{{.Manifest.Digest}}')
+          test "$previous_digest" = "${PREVIOUS_IMAGE##*@}"
+          echo "Verified Linux AMD64, source revision, runtime tests and unchanged Safari tag." >> "$GITHUB_STEP_SUMMARY"
