@@ -890,12 +890,12 @@ func TestMigrateOnALegacyWrittenV7DatabaseMigratesNothing(t *testing.T) {
 		t.Fatalf("a v7 database gained %d schema objects, want the two log indexes, the options key index, the nine index keys the schema copy declares, the covering key the startup step adds, and the messages table", len(after)-len(before))
 	}
 
-	// The logs and calls tables are the objects allowed to read differently
+	// The logs, calls and callUnits tables are allowed to read differently
 	// afterwards, and only because each gained a column; every other table, index
 	// and trigger is byte-identical, and the only new objects are the two
 	// log-search indexes and the call history keys the pass adds.
 	for _, object := range before {
-		if isLogsTable(object) || isCallsTable(object) {
+		if isLogsTable(object) || isCallsTable(object) || strings.HasPrefix(object, "table callUnits ") {
 			continue
 		}
 
@@ -907,7 +907,7 @@ func TestMigrateOnALegacyWrittenV7DatabaseMigratesNothing(t *testing.T) {
 	added := []string{}
 
 	for _, object := range after {
-		if hasString(before, object) || isLogsTable(object) || isCallsTable(object) {
+		if hasString(before, object) || isLogsTable(object) || isCallsTable(object) || strings.HasPrefix(object, "table callUnits ") {
 			continue
 		}
 
@@ -916,7 +916,7 @@ func TestMigrateOnALegacyWrittenV7DatabaseMigratesNothing(t *testing.T) {
 
 	// The gained objects come back sorted by kind and name, so each is looked for by its
 	// name together with the kind the pass creates it as, and the list must hold nothing
-	// else. The logs and calls tables are already excluded from added, because each of
+	// else. The logs, calls and callUnits tables are excluded because each of
 	// them gained a column instead of being new.
 	gained := schemaObjectNames(added)
 
@@ -4718,5 +4718,18 @@ func TestMigrateArchivesTheMetaRowsItDrops(t *testing.T) {
 	// The table is dropped, as it has always been.
 	if hasV6Table(t, db, "rdioScannerMeta") {
 		t.Error("the v6 meta table is still there, want it dropped after its rows were archived")
+	}
+}
+
+func TestLegacyCallUnitAlias(t *testing.T) {
+	db := openLegacyDatabase(t)
+	for range 2 {
+		if err := Migrate(context.Background(), db, DialectSqlite, fixedClock{migrationInstant}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM "callUnits" WHERE "unitRef"=12345 AND "otaAlias"=''`).Scan(&count); err != nil || count == 0 {
+		t.Fatalf("legacy unit count %d: %v", count, err)
 	}
 }

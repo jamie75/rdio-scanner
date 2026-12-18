@@ -139,6 +139,7 @@ export function resolveUnit(call, elapsed) {  if (Array.isArray(call.sources) &&
     const source = call.sources.reduce((p, v) => ((v.pos || 0) <= elapsed ? v : p), {});
 
     if (typeof source.src === 'number') {
+      const fallback = source.otaAlias || String(source.src);
       if (Array.isArray(call.systemData?.units)) {
         return call.systemData.units.find((u) => {
           if (typeof u.unitFrom === 'number' && typeof u.unitTo === 'number') {
@@ -146,10 +147,10 @@ export function resolveUnit(call, elapsed) {  if (Array.isArray(call.sources) &&
           }
 
           return u.id === source.src;
-        })?.label ?? `${source.src}`;
+        })?.label || fallback;
       }
 
-      return `${source.src}`;
+      return fallback;
     }
 
     return undefined;

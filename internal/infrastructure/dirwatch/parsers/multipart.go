@@ -26,6 +26,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"rdio-scanner/internal/domain"
 )
@@ -290,7 +292,15 @@ func ApplyMultipart(part *multipart.Part, data []byte, call domain.Call) (domain
 func readUnitEntry(item any) (unit domain.CallUnit, label string, ok bool) {
 	switch entry := item.(type) {
 	case map[string]any:
-		unit.UnitRef = uint(unitNumber(entry, "unitRef", "unit", "src", "id"))
+		ref := unitNumber(entry, "unitRef", "unit", "src", "id")
+		unit.UnitRef = uint(ref)
+		// Broadcast text belongs only to this transmission, never the unit directory.
+		if ref > 0 && ref <= math.MaxUint32 && ref == math.Trunc(ref) {
+			alias, _ := entry["otaAlias"].(string)
+			if utf8.ValidString(alias) && utf8.RuneCountInString(alias) <= 200 && strings.IndexFunc(alias, unicode.IsControl) < 0 {
+				unit.OTAAlias = strings.TrimSpace(alias)
+			}
+		}
 		unit.Offset = float32(unitNumber(entry, "offset", "pos"))
 		label = unitLabel(entry, "label", "tag", "name")
 

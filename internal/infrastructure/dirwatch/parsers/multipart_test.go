@@ -993,3 +993,16 @@ func TestTheReaderTakesAPostedTestFieldAsTheUploadersClaimThatASubmissionIsAChec
 			"here: that body is read by the sidecar reader alone", sidecar.Meta.TalkgroupRef)
 	}
 }
+
+func TestPerCallAlias(t *testing.T) {
+	for _, field := range []string{"sources", "units"} {
+		call, _ := postListField(t, field, []any{
+			map[string]any{"src": 123, "otaAlias": " Médic "},
+			map[string]any{"id": 456, "otaAlias": "bad\x00name"},
+			map[string]any{"id": 789.5, "otaAlias": "wrong"},
+		})
+		if len(call.Units) != 3 || call.Units[0].OTAAlias != "Médic" || call.Units[1].OTAAlias != "" || call.Units[2].OTAAlias != "" || len(call.Meta.UnitLabels) != 0 {
+			t.Fatalf("%s: unexpected metadata %+v", field, call.Units)
+		}
+	}
+}

@@ -1528,7 +1528,7 @@
                   },
                   "sources": {
                     "type": "string",
-                    "description": "JSON array of source unit entries: {unitRef, unit, src, id, offset, pos, label, tag, name}, or bare unit ids. offset and pos say how far into the recording the unit spoke, and label, tag, and name say what it is called. An entry that names no unit id records no unit."
+                    "description": "JSON array of source unit entries: {unitRef, unit, src, id, offset, pos, label, tag, name, otaAlias}, or bare unit ids. Optional otaAlias is broadcast text for this entry only (up to 200 characters, no control characters). It never updates the unit directory. offset and pos say how far into the recording the unit spoke, and label, tag, and name say what it is called. An entry that names no unit id records no unit."
                   },
                   "system": {
                     "type": "string",
@@ -1572,7 +1572,7 @@
                   },
                   "units": {
                     "type": "string",
-                    "description": "JSON array of unit entries: {unitRef, unit, src, id, offset, pos, label, tag, name}, or bare unit ids. offset and pos say how far into the recording the unit spoke, and label, tag, and name say what it is called. An entry that names no unit id records no unit."
+                    "description": "JSON array of unit entries: {unitRef, unit, src, id, offset, pos, label, tag, name, otaAlias}, or bare unit ids. Optional otaAlias is broadcast text for this entry only (up to 200 characters, no control characters). It never updates the unit directory. offset and pos say how far into the recording the unit spoke, and label, tag, and name say what it is called. An entry that names no unit id records no unit."
                   }
                 },
                 "additionalProperties": true
@@ -1720,7 +1720,7 @@
                   },
                   "sources": {
                     "type": "string",
-                    "description": "JSON array of source unit entries: {unitRef, unit, src, id, offset, pos, label, tag, name}, or bare unit ids. offset and pos say how far into the recording the unit spoke, and label, tag, and name say what it is called. An entry that names no unit id records no unit."
+                    "description": "JSON array of source unit entries: {unitRef, unit, src, id, offset, pos, label, tag, name, otaAlias}, or bare unit ids. Optional otaAlias is broadcast text for this entry only (up to 200 characters, no control characters). It never updates the unit directory. offset and pos say how far into the recording the unit spoke, and label, tag, and name say what it is called. An entry that names no unit id records no unit."
                   },
                   "system": {
                     "type": "string",
@@ -1764,7 +1764,7 @@
                   },
                   "units": {
                     "type": "string",
-                    "description": "JSON array of unit entries: {unitRef, unit, src, id, offset, pos, label, tag, name}, or bare unit ids. offset and pos say how far into the recording the unit spoke, and label, tag, and name say what it is called. An entry that names no unit id records no unit."
+                    "description": "JSON array of unit entries: {unitRef, unit, src, id, offset, pos, label, tag, name, otaAlias}, or bare unit ids. Optional otaAlias is broadcast text for this entry only (up to 200 characters, no control characters). It never updates the unit directory. offset and pos say how far into the recording the unit spoke, and label, tag, and name say what it is called. An entry that names no unit id records no unit."
                   },
                   "meta": {
                     "type": "string",
@@ -3320,6 +3320,11 @@
           "src": {
             "type": "integer",
             "description": "The unit reference."
+          },
+          "otaAlias": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Broadcast alias for this source on this call, omitted when absent. Configured unit names take precedence."
           },
           "pos": {
             "type": "integer",

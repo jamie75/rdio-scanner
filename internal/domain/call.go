@@ -38,10 +38,11 @@ type CallFrequency struct {
 
 // CallUnit is one unit heard during a call, and how far into the recording it spoke.
 type CallUnit struct {
-	ID      uint64
-	CallID  uint64
-	Offset  float32
-	UnitRef uint
+	ID       uint64
+	CallID   uint64
+	Offset   float32
+	UnitRef  uint
+	OTAAlias string
 }
 
 // Call is a recorded transmission: the aggregate root that owns the audio, the

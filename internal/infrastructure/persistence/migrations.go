@@ -85,6 +85,10 @@ func Migrate(ctx context.Context, db *sql.DB, dialect Dialect, clock ports.Clock
 		return operationError("database", "migrate", err)
 	}
 
+	if err := ensureCallUnitAlias(ctx, s); err != nil {
+		return operationError("database", "migrate", err)
+	}
+
 	// And the recording column of a deployment whose table was written while it was
 	// a blob is widened here, before the carry stages move recordings into it and
 	// before any start takes another call: a blob holds only 65,535 bytes, and the
@@ -3296,4 +3300,30 @@ func reportDamaged(progress Progress, found []string, one, many, cause string) {
 	for _, line := range found {
 		progress(domain.LogLevelWarn, line)
 	}
+}
+
+// Existing recordings have no broadcast alias. Preserve their numeric references.
+func ensureCallUnitAlias(ctx context.Context, s store) error {
+	exists, err := tableExists(ctx, s, "callUnits")
+	if err != nil || !exists {
+		return err
+	}
+	query := `SELECT COUNT(*) FROM pragma_table_info('callUnits') WHERE "name" = 'otaAlias'`
+	switch s.dialect {
+	case DialectMysql, DialectMariadb:
+		query = `SELECT COUNT(*) FROM "information_schema"."COLUMNS" WHERE "TABLE_SCHEMA" = DATABASE() AND "TABLE_NAME" = 'callUnits' AND "COLUMN_NAME" = 'otaAlias'`
+	case DialectPostgresql:
+		query = `SELECT COUNT(*) FROM "information_schema"."columns" WHERE "table_schema" = current_schema() AND "table_name" = 'callUnits' AND "column_name" = 'otaAlias'`
+	}
+	var count int
+	if err := s.queryRow(ctx, query).Scan(&count); err != nil {
+		return statementError("migration", "ensureCallUnitAlias", err, query)
+	}
+	if count == 0 {
+		const statement = `ALTER TABLE "callUnits" ADD COLUMN "otaAlias" varchar(200) NOT NULL DEFAULT ''`
+		if _, err := s.exec(ctx, statement); err != nil {
+			return statementError("migration", "ensureCallUnitAlias", err, statement)
+		}
+	}
+	return nil
 }

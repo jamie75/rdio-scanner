@@ -143,10 +143,14 @@ func callPayloadMap(call domain.Call) map[string]any {
 		sources := make([]map[string]any, 0, len(call.Units))
 
 		for _, unit := range call.Units {
-			sources = append(sources, map[string]any{
+			source := map[string]any{
 				"pos": unit.Offset,
 				"src": unit.UnitRef,
-			})
+			}
+			if unit.OTAAlias != "" {
+				source["otaAlias"] = unit.OTAAlias
+			}
+			sources = append(sources, source)
 		}
 
 		body["sources"] = sources

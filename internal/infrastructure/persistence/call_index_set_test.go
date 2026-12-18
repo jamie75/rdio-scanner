@@ -1318,7 +1318,7 @@ func historiedReadsAndWrites() []inventoriedStatement {
 			label: "units by call",
 			probe: "GetCall",
 			kind:  "read",
-			statement: `SELECT "callUnitId", "offset", "unitRef" FROM "callUnits" WHERE "callId" = ? ORDER BY ` +
+			statement: `SELECT "callUnitId", "offset", "unitRef", "otaAlias" FROM "callUnits" WHERE "callId" = ? ORDER BY ` +
 				`"callUnitId"`,
 		},
 		{
@@ -1382,7 +1382,7 @@ func historiedReadsAndWrites() []inventoriedStatement {
 			label:     "insert call units",
 			probe:     "SaveCall",
 			kind:      "write",
-			statement: `INSERT INTO "callUnits" ("callId", "offset", "unitRef") VALUES (?, ?, ?)`,
+			statement: `INSERT INTO "callUnits" ("callId", "offset", "unitRef", "otaAlias") VALUES (?, ?, ?, ?)`,
 		},
 		{
 			label:     "insert delayed",

@@ -392,3 +392,12 @@ func carriesKey(t *testing.T, body string, key string, value string) bool {
 
 	return false
 }
+
+func TestCallAliasOnLiveReplayAndHistory(t *testing.T) {
+	call := domain.Call{Units: []domain.CallUnit{{UnitRef: 12, OTAAlias: "Engine"}, {UnitRef: 13}}}
+	for _, got := range []string{marshal(t, CallPayload{Call: call}), marshal(t, CallMetadataPayload{Call: call})} {
+		if !carriesKey(t, got, "sources", `[{"otaAlias":"Engine","pos":0,"src":12},{"pos":0,"src":13}]`) {
+			t.Errorf("unexpected sources: %s", got)
+		}
+	}
+}

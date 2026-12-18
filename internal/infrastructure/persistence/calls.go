@@ -282,7 +282,7 @@ func readCallFrequencies(ctx context.Context, tx transaction, id uint64) ([]doma
 
 // readCallUnits reads the units heard during a call and how far into the recording each spoke.
 func readCallUnits(ctx context.Context, tx transaction, id uint64) ([]domain.CallUnit, error) {
-	const query = `SELECT "callUnitId", "offset", "unitRef" FROM "callUnits" WHERE "callId" = ? ORDER BY "callUnitId"`
+	const query = `SELECT "callUnitId", "offset", "unitRef", "otaAlias" FROM "callUnits" WHERE "callId" = ? ORDER BY "callUnitId"`
 
 	rows, err := tx.query(ctx, query, int64(id))
 	if err != nil {
@@ -298,17 +298,19 @@ func readCallUnits(ctx context.Context, tx transaction, id uint64) ([]domain.Cal
 			rowID   int64
 			offset  float64
 			unitRef int64
+			alias   string
 		)
 
-		if err := rows.Scan(&rowID, &offset, &unitRef); err != nil {
+		if err := rows.Scan(&rowID, &offset, &unitRef, &alias); err != nil {
 			return nil, statementError("calls", "getcall", err, query)
 		}
 
 		units = append(units, domain.CallUnit{
-			ID:      uint64(rowID),
-			CallID:  id,
-			Offset:  float32(offset),
-			UnitRef: uint(unitRef),
+			ID:       uint64(rowID),
+			CallID:   id,
+			Offset:   float32(offset),
+			UnitRef:  uint(unitRef),
+			OTAAlias: alias,
 		})
 	}
 
@@ -425,10 +427,10 @@ func writeCallPatches(ctx context.Context, tx transaction, call domain.Call, id 
 
 // writeCallUnits stores the units heard during the call.
 func writeCallUnits(ctx context.Context, tx transaction, id uint64, units []domain.CallUnit) error {
-	const query = `INSERT INTO "callUnits" ("callId", "offset", "unitRef") VALUES (?, ?, ?)`
+	const query = `INSERT INTO "callUnits" ("callId", "offset", "unitRef", "otaAlias") VALUES (?, ?, ?, ?)`
 
 	for _, unit := range units {
-		if _, err := tx.exec(ctx, query, int64(id), unit.Offset, unit.UnitRef); err != nil {
+		if _, err := tx.exec(ctx, query, int64(id), unit.Offset, unit.UnitRef, unit.OTAAlias); err != nil {
 			return statementError("calls", "writecall", err, query)
 		}
 	}

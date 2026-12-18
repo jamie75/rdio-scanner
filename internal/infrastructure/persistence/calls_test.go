@@ -404,7 +404,7 @@ func TestSaveCallStoresTheFrequenciesUnitsAndPatchOfACall(t *testing.T) {
 		{Frequency: 1514001000},
 	}
 	call.PatchTalkgroupRefs = []uint{1514000, 1514002}
-	call.Units = []domain.CallUnit{{Offset: 0.25, UnitRef: 12345}, {Offset: 1.75, UnitRef: 12346}}
+	call.Units = []domain.CallUnit{{Offset: 0.25, UnitRef: 12345, OTAAlias: "Engine 4"}, {Offset: 1.75, UnitRef: 12346}}
 
 	saved, err := fixture.calls.SaveCall(context.Background(), call)
 	if err != nil {
@@ -428,7 +428,7 @@ func TestSaveCallStoresTheFrequenciesUnitsAndPatchOfACall(t *testing.T) {
 		t.Errorf("first frequency = %+v, want the measurements the call carried", got)
 	}
 
-	if len(found.Units) != 2 || found.Units[0].UnitRef != 12345 || found.Units[1].UnitRef != 12346 {
+	if len(found.Units) != 2 || found.Units[0].OTAAlias != "Engine 4" || found.Units[1].OTAAlias != "" || found.Units[0].UnitRef != 12345 || found.Units[1].UnitRef != 12346 {
 		t.Errorf("GetCall returned units %v, want the two source units the call carried", found.Units)
 	}
 

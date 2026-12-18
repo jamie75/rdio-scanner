@@ -266,3 +266,11 @@ test('a source numbered 0 is printed as 0 whatever the system names', () => {
 
   assert.equal(displayFormat.resolveUnit(call, 0), '0');
 });
+
+test('the active source uses its broadcast alias behind a configured unit name', () => {
+  const call = { sources: [{ src: 12, pos: 0, otaAlias: 'Engine' }, { src: 13, pos: 2 }] };
+  assert.equal(displayFormat.resolveUnit(call, 0), 'Engine');
+  assert.equal(displayFormat.resolveUnit(call, 2), '13');
+  call.systemData = { units: [{ id: 12, label: 'Dispatch' }] };
+  assert.equal(displayFormat.resolveUnit(call, 0), 'Dispatch');
+});
