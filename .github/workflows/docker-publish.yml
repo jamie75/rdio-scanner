@@ -1,0 +1,50 @@
+name: Publish v8 upgrade candidate
+on:
+  push:
+    branches: [upgrade/upstream-v8]
+permissions:
+  contents: read
+  packages: write
+jobs:
+  candidate:
+    if: github.repository == 'jamie75/rdio-scanner'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      RDIO_CONTAINER_PROGRAM: docker
+      IMAGE: ghcr.io/jamie75/rdio-scanner:upgrade-v8-${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build both clients and embedded Linux tools
+        run: |
+          go run ./cmd/build client
+          go run ./cmd/build ffmpeg linux-amd64
+          gzip -t internal/infrastructure/ffmpeg/bundle/linux-amd64/{ffmpeg,ffprobe}.gz
+      - name: Build candidate
+        run: |
+          docker build --platform linux/amd64 -f Containerfile -t "$IMAGE" \
+            --build-arg VERSION="8.0.0-upgrade.${GITHUB_SHA:0:8}" \
+            --label org.opencontainers.image.source=https://github.com/jamie75/rdio-scanner \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" .
+      - name: Verify architecture, runtime user and web applications
+        run: |
+          test "$(docker inspect -f '{{.Os}}/{{.Architecture}}' "$IMAGE")" = linux/amd64
+          docker run -d --name smoke -p 127.0.0.1:33000:3000 "$IMAGE"
+          trap 'docker rm -fv smoke' EXIT
+          curl -fsSL --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:33000/ -o scanner.html
+          curl -fsSL http://127.0.0.1:33000/admin/ -o admin.html
+          grep -q '<script' scanner.html
+          grep -q '<script' admin.html
+          test "$(docker exec smoke id -u)" = 10001
+      - name: Publish immutable candidate tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
